@@ -38,7 +38,8 @@ function buildBaseArgs(ffmpegInfo) {
     jsRuntime,
   ];
 
-  if (ffmpegInfo?.path) {
+  // Only pass --ffmpeg-location when it's an explicit file path (bare 'ffmpeg' breaks yt-dlp os.path.exists)
+  if (ffmpegInfo?.path && (path.isAbsolute(ffmpegInfo.path) || ffmpegInfo.path.includes(path.sep))) {
     args.push('--ffmpeg-location', ffmpegInfo.path);
   }
   if (config.ytdlpProxy) {
@@ -293,6 +294,17 @@ function buildInfoResponse(rawInfo, validated, hasFfmpeg) {
   };
 }
 
+function getMaxVideoHeight(rawInfo) {
+  const formats = Array.isArray(rawInfo?.formats) ? rawInfo.formats : [];
+  let maxH = 0;
+  for (const f of formats) {
+    if (f && f.vcodec && f.vcodec !== 'none' && Number.isFinite(f.height) && f.height > maxH) {
+      maxH = f.height;
+    }
+  }
+  return maxH;
+}
+
 async function getVideoInfo(validated) {
   const cached = getCachedInfo(validated.normalizedUrl);
   if (cached) return cached;
@@ -301,40 +313,41 @@ async function getVideoInfo(validated) {
   const ffmpegInfo = resolveFfmpeg();
   const hasFfmpeg = Boolean(ffmpegInfo);
 
-  const args = [
+  const baseArgs = [
     ...buildBaseArgs(ffmpegInfo),
     '--dump-single-json',
     '--skip-download',
     '--no-check-formats',
   ];
 
-  // For YouTube, skip slow 360p-only tv client on primary lookup and avoid playlists
+  // For YouTube, avoid playlists; for Instagram /p/, allow carousel entries
   if (validated.platform === 'youtube') {
-    args.push('--no-playlist', '--extractor-args', 'youtube:player_client=default,-tv');
+    baseArgs.push('--no-playlist');
   } else {
-    args.push('--playlist-items', '1-10');
+    baseArgs.push('--playlist-items', '1-10');
   }
 
-  args.push(validated.normalizedUrl);
+  const primaryArgs =
+    validated.platform === 'youtube'
+      ? [...baseArgs, '--extractor-args', 'youtube:player_client=web_embedded,default', validated.normalizedUrl]
+      : [...baseArgs, validated.normalizedUrl];
 
   let rawInfo;
   try {
-    rawInfo = await runYtDlpJson(ytdlp.path, args, config.infoTimeoutMs);
+    rawInfo = await runYtDlpJson(ytdlp.path, primaryArgs, config.infoTimeoutMs);
   } catch (err) {
     const raw = (err.rawStderr || err.message || '').toLowerCase();
     if (
       validated.platform === 'youtube' &&
-      (raw.includes('player response') || raw.includes('not a bot') || raw.includes('timed out'))
+      (raw.includes('player response') ||
+        raw.includes('not a bot') ||
+        raw.includes('403') ||
+        raw.includes('timed out'))
     ) {
       const hasCookies = Boolean(config.ytdlpCookiesFile && fs.existsSync(config.ytdlpCookiesFile));
-      const fallbackClient = hasCookies
-        ? 'android_sdkless,web_embedded,web'
-        : 'android_sdkless,ios,android_vr';
-      const baseArgs = args.filter(
-        (arg, i) => arg !== '--extractor-args' && args[i - 1] !== '--extractor-args'
-      );
+      const fallbackClient = hasCookies ? 'tv,mweb,web' : 'android_sdkless,ios,android_vr';
       const fallbackArgs = [
-        ...baseArgs.slice(0, -1),
+        ...baseArgs,
         '--extractor-args',
         `youtube:player_client=${fallbackClient}`,
         validated.normalizedUrl,
@@ -344,6 +357,25 @@ async function getVideoInfo(validated) {
       throw err;
     }
   }
+
+  // If primary YouTube client returned only 360p (<=360), try web_embedded+tv+web once for HD streams
+  if (validated.platform === 'youtube' && getMaxVideoHeight(rawInfo) <= 360) {
+    try {
+      const hdRetryArgs = [
+        ...baseArgs,
+        '--extractor-args',
+        'youtube:player_client=web,web_embedded,tv',
+        validated.normalizedUrl,
+      ];
+      const retryInfo = await runYtDlpJson(ytdlp.path, hdRetryArgs, config.infoTimeoutMs);
+      if (getMaxVideoHeight(retryInfo) > getMaxVideoHeight(rawInfo)) {
+        rawInfo = retryInfo;
+      }
+    } catch {
+      // Keep original 360p info if HD retry fails
+    }
+  }
+
   const result = buildInfoResponse(rawInfo, validated, hasFfmpeg);
   const maxHeight = Math.max(
     0,
@@ -355,7 +387,7 @@ async function getVideoInfo(validated) {
   return result;
 }
 
-function buildDownloadArgs({ url, formatId, itemIndex, jobDir, ffmpegInfo }) {
+function buildDownloadArgs({ url, platform, formatId, itemIndex, jobDir, ffmpegInfo }) {
   const hasFfmpeg = Boolean(ffmpegInfo);
   const args = [
     ...buildBaseArgs(ffmpegInfo),
@@ -367,6 +399,10 @@ function buildDownloadArgs({ url, formatId, itemIndex, jobDir, ffmpegInfo }) {
     '-o',
     path.join(jobDir, '%(title).80s.%(ext)s'),
   ];
+
+  if (platform === 'youtube') {
+    args.push('--extractor-args', 'youtube:player_client=web_embedded,default');
+  }
 
   if (itemIndex && Number.isInteger(itemIndex) && itemIndex > 0) {
     args.push('--playlist-items', String(itemIndex));
@@ -484,6 +520,7 @@ async function downloadMedia({ validated, formatId, itemIndex, jobDir, onProgres
   await fs.promises.mkdir(jobDir, { recursive: true });
   const args = buildDownloadArgs({
     url: validated.normalizedUrl,
+    platform: validated.platform,
     formatId,
     itemIndex,
     jobDir,

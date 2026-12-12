@@ -112,6 +112,7 @@ function getBinaryStatus() {
   return {
     ytdlp: resolveYtDlp(),
     ffmpeg: resolveFfmpeg(),
+    deno: resolveDeno(),
   };
 }
 

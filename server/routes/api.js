@@ -24,6 +24,7 @@ function createApiRouter({
       ytdlpVersion: binaries.ytdlp?.version || null,
       ffmpegReady: Boolean(binaries.ffmpeg),
       ffmpegVersion: binaries.ffmpeg?.version || null,
+      denoReady: Boolean(binaries.deno),
       cookiesLoaded: Boolean(config.ytdlpCookiesFile),
       limits: {
         maxConcurrentJobs: config.maxConcurrentJobs,
