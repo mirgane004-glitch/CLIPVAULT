@@ -89,7 +89,9 @@ async function startServer() {
 
   if (config.ytdlpCookiesBase64 && !config.ytdlpCookiesFile) {
     try {
-      const decoded = Buffer.from(config.ytdlpCookiesBase64.trim(), 'base64').toString('utf8');
+      const decoded = Buffer.from(config.ytdlpCookiesBase64.trim(), 'base64')
+        .toString('utf8')
+        .replace(/\r\n/g, '\n');
       if (decoded.trim()) {
         const cookiePath = path.join(config.tempDir, 'ytdlp-cookies.txt');
         await fs.promises.writeFile(cookiePath, decoded, { mode: 0o600 });

@@ -296,10 +296,12 @@ async function getVideoInfo(validated) {
       validated.platform === 'youtube' &&
       (raw.includes('player response') || raw.includes('not a bot') || raw.includes('timed out'))
     ) {
+      const hasCookies = Boolean(config.ytdlpCookiesFile && fs.existsSync(config.ytdlpCookiesFile));
+      const fallbackClient = hasCookies ? 'tv,web_safari,mweb' : 'ios,android_vr,tv';
       const fallbackArgs = [
         ...args.slice(0, -1),
         '--extractor-args',
-        'youtube:player_client=ios,android_vr',
+        `youtube:player_client=${fallbackClient}`,
         validated.normalizedUrl,
       ];
       rawInfo = await runYtDlpJson(ytdlp.path, fallbackArgs, config.infoTimeoutMs);
@@ -449,10 +451,12 @@ async function downloadMedia({ validated, formatId, itemIndex, jobDir, onProgres
       validated.platform === 'youtube' &&
       (raw.includes('player response') || raw.includes('not a bot'))
     ) {
+      const hasCookies = Boolean(config.ytdlpCookiesFile && fs.existsSync(config.ytdlpCookiesFile));
+      const fallbackClient = hasCookies ? 'tv,web_safari,mweb' : 'ios,android_vr,tv';
       const fallbackArgs = [
         ...args.slice(0, -1),
         '--extractor-args',
-        'youtube:player_client=ios,android_vr',
+        `youtube:player_client=${fallbackClient}`,
         validated.normalizedUrl,
       ];
       await spawnDownloadProcess(ytdlp.path, fallbackArgs, onProgress);
