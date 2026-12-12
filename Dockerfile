@@ -14,15 +14,12 @@ ENV NODE_ENV=production
 ENV PORT=3000
 ENV AUTO_DOWNLOAD_YTDLP=false
 
-# Install ffmpeg, ca-certificates, and full standalone yt-dlp_linux binary (includes EJS/curl_cffi)
+# Install ffmpeg, python3 + yt-dlp[default] (fast native runtime + yt-dlp-ejs + curl_cffi)
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends ffmpeg ca-certificates curl && \
-    ARCH=$(uname -m) && \
-    if [ "$ARCH" = "aarch64" ]; then YTDLP_BIN="yt-dlp_linux_aarch64"; else YTDLP_BIN="yt-dlp_linux"; fi && \
-    curl -fL "https://github.com/yt-dlp/yt-dlp/releases/latest/download/${YTDLP_BIN}" -o /usr/local/bin/yt-dlp && \
-    chmod a+rx /usr/local/bin/yt-dlp && \
-    apt-get purge -y curl && \
-    apt-get autoremove -y && \
+    apt-get install -y --no-install-recommends ffmpeg python3 python3-pip ca-certificates && \
+    pip3 install --no-cache-dir --break-system-packages "yt-dlp[default]" && \
+    yt-dlp --version && \
+    ffmpeg -version && \
     rm -rf /var/lib/apt/lists/*
 
 COPY package*.json ./

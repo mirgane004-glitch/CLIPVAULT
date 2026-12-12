@@ -14,9 +14,14 @@ function testExecutable(binPath, args = ['--version']) {
       shell: false,
       stdio: 'pipe',
       encoding: 'utf8',
-      timeout: 5000,
+      timeout: 15000,
     });
-    if (result.error || result.status !== 0) return null;
+    if (result.error || result.status !== 0) {
+      if (result.error && result.error.code !== 'ENOENT') {
+        console.warn(`[binaries] Failed running ${binPath}: ${result.error.message}`);
+      }
+      return null;
+    }
     const firstLine = (result.stdout || result.stderr || '').split(/\r?\n/)[0]?.trim() || 'available';
     return { path: binPath, version: firstLine };
   } catch {
