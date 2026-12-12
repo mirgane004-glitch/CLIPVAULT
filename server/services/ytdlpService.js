@@ -5,6 +5,27 @@ const config = require('../config');
 const { ensureYtDlp, resolveFfmpeg } = require('../utils/binaries');
 const { formatBytes, mapYtDlpError, sanitizeFilename } = require('../utils/sanitize');
 
+const INFO_CACHE_TTL_MS = 5 * 60 * 1000;
+const infoCache = new Map();
+
+function getCachedInfo(url) {
+  const entry = infoCache.get(url);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    infoCache.delete(url);
+    return null;
+  }
+  return entry.data;
+}
+
+function setCachedInfo(url, data) {
+  if (infoCache.size >= 100) {
+    const oldestKey = infoCache.keys().next().value;
+    if (oldestKey) infoCache.delete(oldestKey);
+  }
+  infoCache.set(url, { data, expiresAt: Date.now() + INFO_CACHE_TTL_MS });
+}
+
 function buildBaseArgs(ffmpegInfo) {
   const args = [
     '--no-warnings',
@@ -267,6 +288,9 @@ function buildInfoResponse(rawInfo, validated, hasFfmpeg) {
 }
 
 async function getVideoInfo(validated) {
+  const cached = getCachedInfo(validated.normalizedUrl);
+  if (cached) return cached;
+
   const ytdlp = await ensureYtDlp();
   const ffmpegInfo = resolveFfmpeg();
   const hasFfmpeg = Boolean(ffmpegInfo);
@@ -278,9 +302,9 @@ async function getVideoInfo(validated) {
     '--no-check-formats',
   ];
 
-  // For YouTube, avoid downloading playlists; for Instagram /p/, allow carousel entries
+  // For YouTube, skip slow 360p-only tv client on primary lookup and avoid playlists
   if (validated.platform === 'youtube') {
-    args.push('--no-playlist');
+    args.push('--no-playlist', '--extractor-args', 'youtube:player_client=default,-tv');
   } else {
     args.push('--playlist-items', '1-10');
   }
@@ -297,9 +321,14 @@ async function getVideoInfo(validated) {
       (raw.includes('player response') || raw.includes('not a bot') || raw.includes('timed out'))
     ) {
       const hasCookies = Boolean(config.ytdlpCookiesFile && fs.existsSync(config.ytdlpCookiesFile));
-      const fallbackClient = hasCookies ? 'tv,web_safari,mweb' : 'ios,android_vr,tv';
+      const fallbackClient = hasCookies
+        ? 'android_sdkless,web_embedded,web'
+        : 'android_sdkless,ios,android_vr';
+      const baseArgs = args.filter(
+        (arg, i) => arg !== '--extractor-args' && args[i - 1] !== '--extractor-args'
+      );
       const fallbackArgs = [
-        ...args.slice(0, -1),
+        ...baseArgs.slice(0, -1),
         '--extractor-args',
         `youtube:player_client=${fallbackClient}`,
         validated.normalizedUrl,
@@ -309,7 +338,9 @@ async function getVideoInfo(validated) {
       throw err;
     }
   }
-  return buildInfoResponse(rawInfo, validated, hasFfmpeg);
+  const result = buildInfoResponse(rawInfo, validated, hasFfmpeg);
+  setCachedInfo(validated.normalizedUrl, result);
+  return result;
 }
 
 function buildDownloadArgs({ url, formatId, itemIndex, jobDir, ffmpegInfo }) {
@@ -452,7 +483,9 @@ async function downloadMedia({ validated, formatId, itemIndex, jobDir, onProgres
       (raw.includes('player response') || raw.includes('not a bot'))
     ) {
       const hasCookies = Boolean(config.ytdlpCookiesFile && fs.existsSync(config.ytdlpCookiesFile));
-      const fallbackClient = hasCookies ? 'tv,web_safari,mweb' : 'ios,android_vr,tv';
+      const fallbackClient = hasCookies
+        ? 'android_sdkless,web_embedded,web'
+        : 'android_sdkless,ios,android_vr';
       const fallbackArgs = [
         ...args.slice(0, -1),
         '--extractor-args',
