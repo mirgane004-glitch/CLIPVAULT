@@ -1,0 +1,34 @@
+services:
+  app:
+    build: .
+    container_name: clipvault-app
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - PORT=3000
+      - NODE_ENV=production
+    ports:
+      - "3000:3000"
+    # Optional: mount cookies.txt if you need authenticated YouTube extraction on datacenter IPs
+    # volumes:
+    #   - ./cookies.txt:/app/cookies.txt:ro
+
+  # Uncomment below when hosting on a VPS with a custom domain for automatic HTTPS:
+  # caddy:
+  #   image: caddy:2-alpine
+  #   container_name: clipvault-caddy
+  #   restart: unless-stopped
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #   volumes:
+  #     - ./Caddyfile:/etc/caddy/Caddyfile:ro
+  #     - caddy_data:/data
+  #     - caddy_config:/config
+  #   depends_on:
+  #     - app
+
+# volumes:
+#   caddy_data:
+#   caddy_config:
