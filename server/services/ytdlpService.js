@@ -69,6 +69,7 @@ function runYtDlpJson(binPath, args, timeoutMs) {
         const mapped = mapYtDlpError(stderr);
         const error = new Error(mapped.message);
         error.status = mapped.status;
+        error.rawStderr = stderr;
         return reject(error);
       }
 
@@ -286,7 +287,26 @@ async function getVideoInfo(validated) {
 
   args.push(validated.normalizedUrl);
 
-  const rawInfo = await runYtDlpJson(ytdlp.path, args, config.infoTimeoutMs);
+  let rawInfo;
+  try {
+    rawInfo = await runYtDlpJson(ytdlp.path, args, config.infoTimeoutMs);
+  } catch (err) {
+    const raw = (err.rawStderr || err.message || '').toLowerCase();
+    if (
+      validated.platform === 'youtube' &&
+      (raw.includes('player response') || raw.includes('not a bot') || raw.includes('timed out'))
+    ) {
+      const fallbackArgs = [
+        ...args.slice(0, -1),
+        '--extractor-args',
+        'youtube:player_client=ios,android_vr',
+        validated.normalizedUrl,
+      ];
+      rawInfo = await runYtDlpJson(ytdlp.path, fallbackArgs, config.infoTimeoutMs);
+    } else {
+      throw err;
+    }
+  }
   return buildInfoResponse(rawInfo, validated, hasFfmpeg);
 }
 
@@ -342,21 +362,9 @@ function buildDownloadArgs({ url, formatId, itemIndex, jobDir, ffmpegInfo }) {
   return args;
 }
 
-async function downloadMedia({ validated, formatId, itemIndex, jobDir, onProgress }) {
-  const ytdlp = await ensureYtDlp();
-  const ffmpegInfo = resolveFfmpeg();
-
-  await fs.promises.mkdir(jobDir, { recursive: true });
-  const args = buildDownloadArgs({
-    url: validated.normalizedUrl,
-    formatId,
-    itemIndex,
-    jobDir,
-    ffmpegInfo,
-  });
-
-  await new Promise((resolve, reject) => {
-    const child = spawn(ytdlp.path, args, { shell: false, windowsHide: true });
+function spawnDownloadProcess(ytdlpPath, args, onProgress) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(ytdlpPath, args, { shell: false, windowsHide: true });
     let stderr = '';
     let settled = false;
 
@@ -412,11 +420,46 @@ async function downloadMedia({ validated, formatId, itemIndex, jobDir, onProgres
         const mapped = mapYtDlpError(stderr);
         const error = new Error(mapped.message);
         error.status = mapped.status;
+        error.rawStderr = stderr;
         return reject(error);
       }
       return resolve();
     });
   });
+}
+
+async function downloadMedia({ validated, formatId, itemIndex, jobDir, onProgress }) {
+  const ytdlp = await ensureYtDlp();
+  const ffmpegInfo = resolveFfmpeg();
+
+  await fs.promises.mkdir(jobDir, { recursive: true });
+  const args = buildDownloadArgs({
+    url: validated.normalizedUrl,
+    formatId,
+    itemIndex,
+    jobDir,
+    ffmpegInfo,
+  });
+
+  try {
+    await spawnDownloadProcess(ytdlp.path, args, onProgress);
+  } catch (err) {
+    const raw = (err.rawStderr || err.message || '').toLowerCase();
+    if (
+      validated.platform === 'youtube' &&
+      (raw.includes('player response') || raw.includes('not a bot'))
+    ) {
+      const fallbackArgs = [
+        ...args.slice(0, -1),
+        '--extractor-args',
+        'youtube:player_client=ios,android_vr',
+        validated.normalizedUrl,
+      ];
+      await spawnDownloadProcess(ytdlp.path, fallbackArgs, onProgress);
+    } else {
+      throw err;
+    }
+  }
 
   const entries = await fs.promises.readdir(jobDir);
   const completedFiles = entries.filter(

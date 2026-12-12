@@ -49,6 +49,13 @@ function mapYtDlpError(stderr = '') {
         'YouTube requested bot verification from this server IP. On Render/Railway, add YTDLP_COOKIES_BASE64 or YTDLP_PROXY in Environment Variables.',
     };
   }
+  if (lower.includes('failed to extract any player response')) {
+    return {
+      status: 503,
+      message:
+        'YouTube blocked player extraction from this cloud server IP. Add YTDLP_COOKIES_BASE64 or YTDLP_PROXY in Render Environment Variables.',
+    };
+  }
   if (lower.includes('http error 429') || lower.includes('too many requests')) {
     return {
       status: 429,
