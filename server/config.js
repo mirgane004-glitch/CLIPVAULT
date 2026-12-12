@@ -33,6 +33,7 @@ const config = {
   ffmpegPath: process.env.FFMPEG_PATH || '',
   ytdlpProxy: process.env.YTDLP_PROXY || '',
   ytdlpCookiesFile: process.env.YTDLP_COOKIES_FILE || '',
+  ytdlpCookiesBase64: process.env.YTDLP_COOKIES_BASE64 || '',
   autoDownloadYtDlp: process.env.AUTO_DOWNLOAD_YTDLP !== 'false',
 };
 

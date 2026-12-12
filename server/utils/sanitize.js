@@ -46,7 +46,14 @@ function mapYtDlpError(stderr = '') {
     return {
       status: 503,
       message:
-        'YouTube requested bot verification from this server IP. If you self-host, configure YTDLP_COOKIES_FILE or YTDLP_PROXY.',
+        'YouTube requested bot verification from this server IP. On Render/Railway, add YTDLP_COOKIES_BASE64 or YTDLP_PROXY in Environment Variables.',
+    };
+  }
+  if (lower.includes('http error 429') || lower.includes('too many requests')) {
+    return {
+      status: 429,
+      message:
+        'Platform temporarily rate-limited this server IP (429). Try again shortly or configure YTDLP_PROXY / YTDLP_COOKIES_BASE64.',
     };
   }
   if (lower.includes('login required') || lower.includes('rate-limit reached') || lower.includes('requested content is not available')) {

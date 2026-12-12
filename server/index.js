@@ -87,6 +87,20 @@ async function startServer() {
   await fs.promises.mkdir(config.tempDir, { recursive: true });
   jobManager.startCleanupLoop();
 
+  if (config.ytdlpCookiesBase64 && !config.ytdlpCookiesFile) {
+    try {
+      const decoded = Buffer.from(config.ytdlpCookiesBase64.trim(), 'base64').toString('utf8');
+      if (decoded.trim()) {
+        const cookiePath = path.join(config.tempDir, 'ytdlp-cookies.txt');
+        await fs.promises.writeFile(cookiePath, decoded, { mode: 0o600 });
+        config.ytdlpCookiesFile = cookiePath;
+        console.log('[setup] Loaded yt-dlp cookies from YTDLP_COOKIES_BASE64');
+      }
+    } catch (err) {
+      console.warn(`[setup] Warning: Failed to decode YTDLP_COOKIES_BASE64: ${err.message}`);
+    }
+  }
+
   // Warm up binary check (auto-downloads yt-dlp if missing and allowed)
   const initialBins = getBinaryStatus();
   if (!initialBins.ytdlp && config.autoDownloadYtDlp) {

@@ -8,7 +8,6 @@ const { formatBytes, mapYtDlpError, sanitizeFilename } = require('../utils/sanit
 function buildBaseArgs(ffmpegInfo) {
   const args = [
     '--no-warnings',
-    '--no-call-home',
     '--js-runtimes',
     `node:${process.execPath}`,
   ];
@@ -62,6 +61,7 @@ function runYtDlpJson(binPath, args, timeoutMs) {
       clearTimeout(timer);
 
       if (code !== 0) {
+        console.warn('[yt-dlp error]', stderr.slice(0, 600));
         const mapped = mapYtDlpError(stderr);
         const error = new Error(mapped.message);
         error.status = mapped.status;
@@ -404,6 +404,7 @@ async function downloadMedia({ validated, formatId, itemIndex, jobDir, onProgres
       settled = true;
       clearTimeout(timer);
       if (code !== 0) {
+        console.warn('[yt-dlp error]', stderr.slice(0, 600));
         const mapped = mapYtDlpError(stderr);
         const error = new Error(mapped.message);
         error.status = mapped.status;
