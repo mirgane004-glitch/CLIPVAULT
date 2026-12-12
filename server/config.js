@@ -25,7 +25,7 @@ const config = {
   maxDurationSeconds: parsePositiveInt(process.env.MAX_DURATION_SECONDS, 3600),
   maxFilesizeMb: parsePositiveInt(process.env.MAX_FILESIZE_MB, 500),
   fileTtlMs: parsePositiveInt(process.env.FILE_TTL_MS, 15 * 60 * 1000),
-  infoTimeoutMs: parsePositiveInt(process.env.INFO_TIMEOUT_MS, 30 * 1000),
+  infoTimeoutMs: parsePositiveInt(process.env.INFO_TIMEOUT_MS, 60 * 1000),
   downloadTimeoutMs: parsePositiveInt(process.env.DOWNLOAD_TIMEOUT_MS, 10 * 60 * 1000),
   tempDir: process.env.TEMP_DIR || path.join(os.tmpdir(), 'yt-ig-downloader'),
   binDir: path.join(rootDir, 'bin'),

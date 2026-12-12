@@ -8,6 +8,9 @@ const { formatBytes, mapYtDlpError, sanitizeFilename } = require('../utils/sanit
 function buildBaseArgs(ffmpegInfo) {
   const args = [
     '--no-warnings',
+    '--force-ipv4',
+    '--socket-timeout',
+    '15',
     '--js-runtimes',
     `node:${process.execPath}`,
   ];
@@ -35,6 +38,7 @@ function runYtDlpJson(binPath, args, timeoutMs) {
       if (!settled) {
         settled = true;
         child.kill('SIGTERM');
+        console.warn('[yt-dlp timeout]', stderr.slice(0, 600));
         reject(new Error('Metadata lookup timed out. Please try again.'));
       }
     }, timeoutMs);
