@@ -6,18 +6,23 @@ RUN cd client && npm ci
 COPY client ./client
 RUN cd client && npm run build
 
-# Stage 2: Production runtime with Node.js + yt-dlp + FFmpeg
+# Stage 2: Production runtime with Node.js + Deno + yt-dlp + FFmpeg
 FROM node:22-bookworm-slim AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV AUTO_DOWNLOAD_YTDLP=false
+ENV XDG_CACHE_HOME=/tmp/.cache
+
+# Add Deno (yt-dlp's primary fast JS runtime for solving YouTube 720p/1080p challenges)
+COPY --from=denoland/deno:bin /deno /usr/local/bin/deno
 
 # Install ffmpeg, python3 + yt-dlp[default] (fast native runtime + yt-dlp-ejs + curl_cffi)
 RUN apt-get update && \
     apt-get install -y --no-install-recommends ffmpeg python3 python3-pip ca-certificates && \
     pip3 install --no-cache-dir --break-system-packages "yt-dlp[default]" && \
+    deno --version && \
     yt-dlp --version && \
     ffmpeg -version && \
     rm -rf /var/lib/apt/lists/*
@@ -29,7 +34,7 @@ COPY server ./server
 COPY --from=frontend-builder /app/client/dist ./client/dist
 
 # Non-root user for security
-RUN useradd -m appuser && mkdir -p /tmp/yt-ig-downloader && chown -R appuser:appuser /app /tmp/yt-ig-downloader
+RUN useradd -m appuser && mkdir -p /tmp/yt-ig-downloader /tmp/.cache && chown -R appuser:appuser /app /tmp/yt-ig-downloader /tmp/.cache
 USER appuser
 
 EXPOSE 3000

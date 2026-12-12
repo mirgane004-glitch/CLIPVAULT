@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const config = require('../config');
-const { ensureYtDlp, resolveFfmpeg } = require('../utils/binaries');
+const { ensureYtDlp, resolveDeno, resolveFfmpeg } = require('../utils/binaries');
 const { formatBytes, mapYtDlpError, sanitizeFilename } = require('../utils/sanitize');
 
 const INFO_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -27,13 +27,15 @@ function setCachedInfo(url, data) {
 }
 
 function buildBaseArgs(ffmpegInfo) {
+  const denoInfo = resolveDeno();
+  const jsRuntime = denoInfo?.path ? `deno:${denoInfo.path}` : `node:${process.execPath}`;
+
   const args = [
-    '--no-warnings',
     '--force-ipv4',
     '--socket-timeout',
     '15',
     '--js-runtimes',
-    `node:${process.execPath}`,
+    jsRuntime,
   ];
 
   if (ffmpegInfo?.path) {
@@ -86,12 +88,16 @@ function runYtDlpJson(binPath, args, timeoutMs) {
       clearTimeout(timer);
 
       if (code !== 0) {
-        console.warn('[yt-dlp error]', stderr.slice(0, 600));
+        console.warn('[yt-dlp error]', stderr.slice(0, 800));
         const mapped = mapYtDlpError(stderr);
         const error = new Error(mapped.message);
         error.status = mapped.status;
         error.rawStderr = stderr;
         return reject(error);
+      }
+
+      if (stderr && stderr.trim()) {
+        console.warn('[yt-dlp warn]', stderr.slice(0, 600));
       }
 
       try {
@@ -339,7 +345,13 @@ async function getVideoInfo(validated) {
     }
   }
   const result = buildInfoResponse(rawInfo, validated, hasFfmpeg);
-  setCachedInfo(validated.normalizedUrl, result);
+  const maxHeight = Math.max(
+    0,
+    ...(result.formats || []).map((f) => f.height || 0)
+  );
+  if (validated.platform !== 'youtube' || maxHeight >= 720) {
+    setCachedInfo(validated.normalizedUrl, result);
+  }
   return result;
 }
 
@@ -449,12 +461,16 @@ function spawnDownloadProcess(ytdlpPath, args, onProgress) {
       settled = true;
       clearTimeout(timer);
       if (code !== 0) {
-        console.warn('[yt-dlp error]', stderr.slice(0, 600));
+        console.warn('[yt-dlp error]', stderr.slice(0, 800));
         const mapped = mapYtDlpError(stderr);
         const error = new Error(mapped.message);
         error.status = mapped.status;
         error.rawStderr = stderr;
         return reject(error);
+      }
+
+      if (stderr && stderr.trim()) {
+        console.warn('[yt-dlp warn]', stderr.slice(0, 600));
       }
       return resolve();
     });

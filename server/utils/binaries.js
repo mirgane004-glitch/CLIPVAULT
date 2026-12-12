@@ -57,6 +57,10 @@ function resolveFfmpeg() {
   return null;
 }
 
+function resolveDeno() {
+  return testExecutable('deno', ['--version']);
+}
+
 let pendingDownload = null;
 
 async function ensureYtDlp() {
@@ -114,6 +118,7 @@ function getBinaryStatus() {
 module.exports = {
   resolveYtDlp,
   resolveFfmpeg,
+  resolveDeno,
   ensureYtDlp,
   getBinaryStatus,
 };
