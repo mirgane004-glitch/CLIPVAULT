@@ -153,6 +153,13 @@ export function VideoPreview({ info, activeJob, onDownload }) {
                 are unavailable. Progressive formats work normally.
               </p>
             )}
+            {info.hdRestrictedOnServer && (
+              <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+                YouTube restricted 720p/1080p+ adaptive streams on this cloud server IP, so only 360p
+                MP4 and MP3 are available here. Configure a residential{' '}
+                <code className="font-mono-ui">YTDLP_PROXY</code> or run locally for full 1080p/4K.
+              </p>
+            )}
           </div>
 
           {activeJob && (

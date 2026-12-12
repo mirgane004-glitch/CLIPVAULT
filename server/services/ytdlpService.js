@@ -288,6 +288,11 @@ function buildInfoResponse(rawInfo, validated, hasFfmpeg) {
     duration,
     thumbnail: rawInfo.thumbnail || null,
     ffmpegAvailable: hasFfmpeg,
+    hdRestrictedOnServer:
+      validated.platform === 'youtube' &&
+      hasFfmpeg &&
+      getMaxVideoHeight(rawInfo) > 0 &&
+      getMaxVideoHeight(rawInfo) <= 360,
     isCarousel: false,
     items: [],
     formats: buildFormatOptions(rawInfo, hasFfmpeg, validated.platform),
@@ -329,7 +334,7 @@ async function getVideoInfo(validated) {
 
   const primaryArgs =
     validated.platform === 'youtube'
-      ? [...baseArgs, '--extractor-args', 'youtube:player_client=web_embedded,default', validated.normalizedUrl]
+      ? [...baseArgs, '--extractor-args', 'youtube:player_client=default,-tv', validated.normalizedUrl]
       : [...baseArgs, validated.normalizedUrl];
 
   let rawInfo;
@@ -345,7 +350,9 @@ async function getVideoInfo(validated) {
         raw.includes('timed out'))
     ) {
       const hasCookies = Boolean(config.ytdlpCookiesFile && fs.existsSync(config.ytdlpCookiesFile));
-      const fallbackClient = hasCookies ? 'tv,mweb,web' : 'android_sdkless,ios,android_vr';
+      const fallbackClient = hasCookies
+        ? 'android_sdkless,web_embedded,web'
+        : 'android_sdkless,ios,android_vr';
       const fallbackArgs = [
         ...baseArgs,
         '--extractor-args',
@@ -355,24 +362,6 @@ async function getVideoInfo(validated) {
       rawInfo = await runYtDlpJson(ytdlp.path, fallbackArgs, config.infoTimeoutMs);
     } else {
       throw err;
-    }
-  }
-
-  // If primary YouTube client returned only 360p (<=360), try web_embedded+tv+web once for HD streams
-  if (validated.platform === 'youtube' && getMaxVideoHeight(rawInfo) <= 360) {
-    try {
-      const hdRetryArgs = [
-        ...baseArgs,
-        '--extractor-args',
-        'youtube:player_client=web,web_embedded,tv',
-        validated.normalizedUrl,
-      ];
-      const retryInfo = await runYtDlpJson(ytdlp.path, hdRetryArgs, config.infoTimeoutMs);
-      if (getMaxVideoHeight(retryInfo) > getMaxVideoHeight(rawInfo)) {
-        rawInfo = retryInfo;
-      }
-    } catch {
-      // Keep original 360p info if HD retry fails
     }
   }
 
@@ -401,7 +390,7 @@ function buildDownloadArgs({ url, platform, formatId, itemIndex, jobDir, ffmpegI
   ];
 
   if (platform === 'youtube') {
-    args.push('--extractor-args', 'youtube:player_client=web_embedded,default');
+    args.push('--extractor-args', 'youtube:player_client=default,-tv');
   }
 
   if (itemIndex && Number.isInteger(itemIndex) && itemIndex > 0) {
@@ -539,8 +528,11 @@ async function downloadMedia({ validated, formatId, itemIndex, jobDir, onProgres
       const fallbackClient = hasCookies
         ? 'android_sdkless,web_embedded,web'
         : 'android_sdkless,ios,android_vr';
+      const cleanedArgs = args
+        .slice(0, -1)
+        .filter((arg, i, arr) => arg !== '--extractor-args' && arr[i - 1] !== '--extractor-args');
       const fallbackArgs = [
-        ...args.slice(0, -1),
+        ...cleanedArgs,
         '--extractor-args',
         `youtube:player_client=${fallbackClient}`,
         validated.normalizedUrl,
